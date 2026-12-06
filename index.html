@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cube Wars</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #111; font-family: 'Segoe UI', system-ui, sans-serif; color: #eee; user-select: none; }
+  #game { position: fixed; inset: 0; display: block; cursor: default; }
+  .panel { position: fixed; background: rgba(20, 24, 30, 0.88); border: 1px solid rgba(255,255,255,0.12); border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,0.4); }
+
+  #topbar { top: 8px; left: 50%; transform: translateX(-50%); display: flex; gap: 14px; align-items: center; padding: 6px 14px; font-size: 15px; white-space: nowrap; }
+  #topbar .res { display: flex; gap: 4px; align-items: center; }
+  #topbar .res b { min-width: 28px; }
+  #topbar .sep { width: 1px; height: 20px; background: rgba(255,255,255,0.2); }
+  #speed button { padding: 2px 8px; }
+  #speed button.on { background: #2f7bff; border-color: #6aa2ff; }
+
+  button { background: #2b3340; color: #eee; border: 1px solid #485566; border-radius: 5px; padding: 5px 9px; font: inherit; font-size: 13px; cursor: pointer; position: relative; }
+  button:hover:not(:disabled) { background: #3a4657; }
+  button:disabled { opacity: 0.4; cursor: default; }
+  button.off { opacity: 0.55; }
+  button.war { background: #5a2020; border-color: #a33; }
+  button.peace { background: #1f4d2a; border-color: #3a8; }
+  button.big { font-size: 18px; padding: 10px 26px; background: #2f7bff; border-color: #6aa2ff; }
+  button small { display: block; font-size: 11px; opacity: 0.8; }
+  button .key { position: absolute; top: -6px; right: -5px; background: #111; border: 1px solid #666; border-radius: 3px; font-size: 9px; padding: 0 3px; line-height: 13px; }
+
+  #log { position: fixed; top: 56px; left: 10px; width: 420px; pointer-events: none; display: flex; flex-direction: column; gap: 4px; }
+  #log .msg { background: rgba(0,0,0,0.6); padding: 4px 9px; border-radius: 5px; font-size: 13px; border-left: 3px solid #888; }
+  #log .good { border-color: #4caf50; } #log .bad { border-color: #f44336; color: #ffcdc9; } #log .warn { border-color: #ffb300; } #log .info { border-color: #64b5f6; }
+
+  #diplo { top: 56px; right: 10px; width: 320px; padding: 8px; max-height: calc(100% - 270px); overflow-y: auto; }
+  #diplo h3 { margin: 0 0 6px; font-size: 15px; }
+  .nation { padding: 6px; border-radius: 6px; background: rgba(255,255,255,0.04); margin-bottom: 6px; }
+  .nation.dead { opacity: 0.4; }
+  .nhead { display: flex; align-items: center; gap: 6px; }
+  .nhead .status { margin-left: auto; font-size: 11px; padding: 1px 7px; border-radius: 9px; background: #444; }
+  .status.war { background: #c62828; } .status.ally { background: #2e7d32; } .status.peace { background: #455a64; } .status.gone { background: #222; }
+  .dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; border: 1px solid #000; vertical-align: middle; margin-right: 3px; }
+  .relrow { display: flex; align-items: center; gap: 6px; margin: 5px 0 2px; }
+  .relbar { position: relative; flex: 1; height: 7px; background: #222; border-radius: 4px; overflow: hidden; }
+  .relbar .fill { position: absolute; top: 0; bottom: 0; }
+  .relbar .mid { position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: #888; }
+  .reltext { font-size: 11px; width: 80px; text-align: right; opacity: 0.85; }
+  .nstats { font-size: 11px; opacity: 0.75; margin-bottom: 4px; }
+  .nbtns { display: flex; flex-wrap: wrap; gap: 3px; }
+  .nbtns button { font-size: 11px; padding: 3px 5px; }
+
+  #bottom { bottom: 8px; left: 8px; right: 8px; height: 170px; display: flex; gap: 10px; padding: 8px; }
+  #minimap { width: 225px; height: 150px; border: 1px solid #555; border-radius: 4px; cursor: pointer; flex: none; }
+  #selinfo { width: 300px; flex: none; font-size: 13px; overflow: hidden; }
+  #selinfo .title { font-size: 16px; font-weight: bold; margin-bottom: 4px; }
+  #selinfo .owner { font-size: 12px; font-weight: normal; opacity: 0.8; margin-left: 6px; }
+  #selinfo .sub { opacity: 0.85; margin-bottom: 3px; }
+  .small { font-size: 11px; opacity: 0.7; }
+  #commands { flex: 1; display: flex; flex-wrap: wrap; gap: 8px; align-content: flex-start; padding-top: 4px; overflow-y: auto; }
+  #commands button { min-width: 92px; }
+
+  #hint { position: fixed; bottom: 190px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,0.75); padding: 7px 14px; border-radius: 6px; display: none; font-size: 14px; border: 1px solid #ffd34d; }
+  #pausedBanner { position: fixed; top: 60px; left: 50%; transform: translateX(-50%); font-size: 22px; font-weight: bold; background: rgba(0,0,0,0.6); padding: 4px 18px; border-radius: 6px; display: none; pointer-events: none; }
+
+  #modal { position: fixed; inset: 0; background: rgba(0,0,0,0.6); display: none; align-items: center; justify-content: center; z-index: 10; }
+  #modal.show { display: flex; }
+  #modalBox { background: #1c222b; border: 1px solid #485566; border-radius: 10px; padding: 18px 26px; max-width: 980px; max-height: 92vh; overflow-y: auto; }
+  #modalBox h1 { margin: 0 0 8px; } #modalBox h3 { margin: 10px 0 4px; color: #8fc1ff; }
+  #modalBox ul { margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.45; }
+  #modalBox .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  .center { text-align: center; margin-top: 14px; }
+  table.trade { border-collapse: collapse; margin: 8px 0; }
+  table.trade td, table.trade th { padding: 4px 10px; text-align: left; }
+  table.trade tr:nth-child(even) { background: rgba(255,255,255,0.04); }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="topbar" class="panel">
+  <span class="res" title="Wood">🪵 <b id="r-wood">0</b></span>
+  <span class="res" title="Stone">🪨 <b id="r-stone">0</b></span>
+  <span class="res" title="Money">💰 <b id="r-money">0</b></span>
+  <span class="res" title="Fish (food)">🐟 <b id="r-fish">0</b></span>
+  <span class="res" title="Meat (food)">🥩 <b id="r-meat">0</b></span>
+  <span class="res" title="Population">👥 <b id="r-pop">0</b></span>
+  <span class="sep"></span>
+  <span id="clock">0:00</span>
+  <span id="speed">
+    <button data-speed="0" title="Pause (Space)">⏸</button>
+    <button data-speed="1">1x</button>
+    <button data-speed="2">2x</button>
+    <button data-speed="3">3x</button>
+  </span>
+  <button id="helpBtn" title="How to play">❓</button>
+</div>
+
+<div id="pausedBanner">PAUSED</div>
+<div id="log"></div>
+
+<div id="diplo" class="panel">
+  <h3>🌍 Diplomacy</h3>
+  <div id="nations"></div>
+</div>
+
+<div id="bottom" class="panel">
+  <canvas id="minimap" width="225" height="150"></canvas>
+  <div id="selinfo"></div>
+  <div id="commands"></div>
+</div>
+
+<div id="hint"></div>
+<div id="modal"><div id="modalBox"></div></div>
+
+<script src="js/config.js"></script>
+<script src="js/world.js"></script>
+<script src="js/entities.js"></script>
+<script src="js/diplomacy.js"></script>
+<script src="js/ai.js"></script>
+<script src="js/render.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
