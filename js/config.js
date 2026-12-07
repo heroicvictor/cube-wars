@@ -51,6 +51,13 @@ const CFG = {
   TRAIN_BLOCK: { cost: { food: 15 }, time: 12 },
   TRAIN_SWORD: { cost: { wood: 10, stone: 10 } },
 
+  AI_DIFFICULTIES: {
+    easy:   { thinkInterval: 2.5, maxBlocks: 10, peaceSwordShare: 0.18, aggressionSwordBonus: 0,    warSwordShare: 0.35, waveSize: 6, waveGrowth: 1, maxWaveSize: 8 },
+    medium: { thinkInterval: 1.5, maxBlocks: 16, peaceSwordShare: 0.3,  aggressionSwordBonus: 0.15, warSwordShare: 0.5,  waveSize: 4, waveGrowth: 2, maxWaveSize: 14 },
+    hard:   { thinkInterval: 1,   maxBlocks: 22, peaceSwordShare: 0.4,  aggressionSwordBonus: 0.15, warSwordShare: 0.65, waveSize: 3, waveGrowth: 2, maxWaveSize: 18 },
+    nasty:  { thinkInterval: 0.75,maxBlocks: 28, peaceSwordShare: 0.5,  aggressionSwordBonus: 0.15, warSwordShare: 0.8,  waveSize: 2, waveGrowth: 2, maxWaveSize: 22 },
+  },
+
   LOT: 5,
   PRICES: { wood: 4, stone: 6, fish: 5, meat: 6 }, // money per lot of 5
 };

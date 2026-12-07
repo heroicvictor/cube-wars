@@ -740,10 +740,37 @@ const UI = {
       </div>`;
   },
 
+  aiDifficultyHtml() {
+    const options = Object.keys(CFG.AI_DIFFICULTIES).map(level =>
+      `<option value="${level}" ${level === 'medium' ? 'selected' : ''}>${level[0].toUpperCase() + level.slice(1)}</option>`
+    ).join('');
+    const rivals = G.nations.filter(n => !n.isPlayer).map(n => `
+      <label class="ai-difficulty-row">
+        <span style="color:${n.color}">${n.name}</span>
+        <select data-ai-difficulty="${n.id}" aria-label="${n.name} difficulty">${options}</select>
+      </label>`).join('');
+    return `<h3>Computer difficulty</h3>
+      <p class="small">Choose a level for each rival. Higher levels build larger armies and attack more effectively.</p>
+      <div class="ai-difficulty-list">${rivals}</div>`;
+  },
+
   showHelp(first) {
-    this.openModal(this.helpHtml() + `<div class="center"><button id="startBtn" class="big">${first ? '▶ Start game' : 'Close'}</button></div>`, !first);
+    this.openModal(this.helpHtml() + (first ? this.aiDifficultyHtml() : '')
+      + `<div class="center"><button id="startBtn" class="big">${first ? '▶ Start game' : 'Close'}</button></div>`, !first);
     document.getElementById('startBtn').addEventListener('click', () => {
-      if (first) { G.started = true; document.getElementById('modal').classList.remove('show'); Game.start(); }
+      if (first) {
+        for (const n of G.nations) {
+          if (n.isPlayer) continue;
+          const select = document.querySelector(`[data-ai-difficulty="${n.id}"]`);
+          n.ai.difficulty = select.value;
+          const difficulty = CFG.AI_DIFFICULTIES[n.ai.difficulty];
+          n.ai.waveSize = difficulty.waveSize;
+          n.ai.nextThink = Math.random() * difficulty.thinkInterval;
+        }
+        G.started = true;
+        document.getElementById('modal').classList.remove('show');
+        Game.start();
+      }
       else this.closeModal();
     });
   },

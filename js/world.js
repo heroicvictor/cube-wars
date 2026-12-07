@@ -93,7 +93,12 @@ function initNations() {
     res: { ...CFG.START_RES },
     baseId: 0,
     cooldowns: {},
-    ai: { waveSize: 4, nextThink: Math.random() * 2, attacking: false },
+    ai: {
+      difficulty: 'medium',
+      waveSize: CFG.AI_DIFFICULTIES.medium.waveSize,
+      nextThink: Math.random() * CFG.AI_DIFFICULTIES.medium.thinkInterval,
+      attacking: false,
+    },
   }));
   const n = G.nations.length;
   G.rel = [...Array(n)].map(() => Array(n).fill(0));

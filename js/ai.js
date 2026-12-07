@@ -6,13 +6,14 @@ const AI = {
       if (n.isPlayer || !n.alive) continue;
       n.ai.nextThink -= dt;
       if (n.ai.nextThink <= 0) {
-        n.ai.nextThink = 1.5;
+        n.ai.nextThink = CFG.AI_DIFFICULTIES[n.ai.difficulty].thinkInterval;
         this.think(n);
       }
     }
   },
 
   think(n) {
+    const difficulty = CFG.AI_DIFFICULTIES[n.ai.difficulty];
     const base = baseOf(n.id);
     if (!base) return;
     const mine = G.units.filter(u => u.owner === n.id);
@@ -22,7 +23,7 @@ const AI = {
     const barracks = buildingsOf(n.id, 'barracks');
 
     // grow population
-    if (!base.queue.length && blocks.length < 16) trainBlock(n.id);
+    if (!base.queue.length && blocks.length < difficulty.maxBlocks) trainBlock(n.id);
 
     // construction
     const building = G.buildings.some(b => b.owner === n.id && !b.built);
@@ -44,7 +45,9 @@ const AI = {
 
     // army
     const atWarWithPlayer = G.status[n.id][PLAYER] === 'war';
-    const swordShare = atWarWithPlayer ? 0.5 : 0.3 + n.aggression * 0.15;
+    const swordShare = atWarWithPlayer
+      ? difficulty.warSwordShare
+      : difficulty.peaceSwordShare + n.aggression * difficulty.aggressionSwordBonus;
     const pending = barracks.reduce((s, b) => s + b.pending, 0);
     if (blocks.length >= 5 && swords.length + pending < mine.length * swordShare) {
       const b = barracks.find(b => b.built && barracksSlots(b) > 0);
@@ -66,10 +69,10 @@ const AI = {
       if (u) cmdFish(u, hut);
     }
 
-    this.military(n, base, swords);
+    this.military(n, base, swords, difficulty);
   },
 
-  military(n, base, swords) {
+  military(n, base, swords, difficulty) {
     const atWar = G.status[n.id][PLAYER] === 'war';
     // defend: any player troops near home?
     let intruder = null;
@@ -90,7 +93,7 @@ const AI = {
       const army = available.slice(0, available.length - 1);
       const pts = formationPoints(army.length, enemyBase.x, enemyBase.y + enemyBase.h / 2 + 30, 26);
       army.forEach((u, i) => cmdAttackMove(u, pts[i].x, pts[i].y));
-      n.ai.waveSize = Math.min(14, n.ai.waveSize + 2);
+      n.ai.waveSize = Math.min(difficulty.maxWaveSize, n.ai.waveSize + difficulty.waveGrowth);
       UI.log(`⚠ ${n.name}'s army of ${army.length} sword blocks is marching on your base!`, 'bad');
       return;
     }

@@ -29,6 +29,7 @@ Press ❓ in the game for the full controls. The basics:
 - `A` + click: attack-move.
 - `E`: select all swords.
 - `Space`: pause.
+- Before starting, choose each computer's difficulty: Easy, Medium, Hard, or Nasty.
 
 ## Files
 
