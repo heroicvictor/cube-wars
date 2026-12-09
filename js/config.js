@@ -16,7 +16,7 @@ const CFG = {
   CHOP_TIME: 10, CHOP_WOOD: 5,
   MINE_TIME: 15, MINE_STONE: 5, MINE_MONEY_CHANCE: 0.10, MINE_MONEY: 10,
   FISH_TIME: 12, FISH_AMOUNT: 3, FISHERS_PER_HUT: 2,
-  PIG_MEAT: 10,
+  PIG_MEAT: 5,
   BARRACKS_LIMIT: 5,
   TREE_REGROW: 45,
   MAX_PIGS: 30,
@@ -46,23 +46,22 @@ const CFG = {
     sword:    { name: 'Sword Block', sprite: 'sword_block', w: CUBE * 845 / 370, hp: 70, dmg: 10, range: 24, cd: 0.9, speed: 62 },
     diplomat: { name: 'Diplomat',    sprite: 'diplomat',    w: CUBE * 195 / 110, hp: 20, dmg: 0,  range: 0,  cd: 1.0, speed: 60 },
   },
-  PIG: { w: CUBE * 1.12 * 104 / 75, speed: 18 },
+  PIG: { w: CUBE * 1.12 * 104 / 75, hp: 60, speed: 18 },
 
   TRAIN_BLOCK: { cost: { food: 15 }, time: 12 },
   TRAIN_SWORD: { cost: { wood: 10, stone: 10 } },
-
-  AI_DIFFICULTIES: {
-    easy:   { thinkInterval: 2.5, maxBlocks: 10, peaceSwordShare: 0.18, aggressionSwordBonus: 0,    warSwordShare: 0.35, waveSize: 6, waveGrowth: 1, maxWaveSize: 8 },
-    medium: { thinkInterval: 1.5, maxBlocks: 16, peaceSwordShare: 0.3,  aggressionSwordBonus: 0.15, warSwordShare: 0.5,  waveSize: 4, waveGrowth: 2, maxWaveSize: 14 },
-    hard:   { thinkInterval: 1,   maxBlocks: 22, peaceSwordShare: 0.4,  aggressionSwordBonus: 0.15, warSwordShare: 0.65, waveSize: 3, waveGrowth: 2, maxWaveSize: 18 },
-    nasty:  { thinkInterval: 0.75,maxBlocks: 28, peaceSwordShare: 0.5,  aggressionSwordBonus: 0.15, warSwordShare: 0.8,  waveSize: 2, waveGrowth: 2, maxWaveSize: 22 },
-  },
 
   LOT: 5,
   PRICES: { wood: 4, stone: 6, fish: 5, meat: 6 }, // money per lot of 5
 };
 
 const RES_ICONS = { wood: '🪵', stone: '🪨', money: '💰', fish: '🐟', meat: '🥩', food: '🍗' };
+
+const AI_STRATEGIES = {
+  conquest: { name: 'Conquest', workers: 14, huts: 2, swordShare: 0.52, warSwordShare: 0.65, waveSize: 4, warBias: 0.2 },
+  balanced: { name: 'Balanced', workers: 16, huts: 2, swordShare: 0.4, warSwordShare: 0.55, waveSize: 5, warBias: 0 },
+  diplomacy: { name: 'Diplomacy', workers: 18, huts: 3, swordShare: 0.28, warSwordShare: 0.5, waveSize: 6, warBias: -0.2 },
+};
 
 const NATION_DEFS = [
   { name: 'You',          color: '#2f7bff', player: true },

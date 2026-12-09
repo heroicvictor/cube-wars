@@ -82,6 +82,12 @@ function randomPointInTerritory(tid, minFromBase = 0, tries = 200) {
 
 // ---------- nations ----------
 function initNations() {
+  const strategies = ['conquest', 'balanced', 'diplomacy', 'conquest', 'diplomacy'];
+  for (let i = strategies.length - 1; i > 0; i--) {
+    const j = randInt(0, i);
+    [strategies[i], strategies[j]] = [strategies[j], strategies[i]];
+  }
+  let botIndex = 0;
   G.nations = NATION_DEFS.map((d, i) => ({
     id: i,
     name: d.name,
@@ -89,16 +95,15 @@ function initNations() {
     rgb: hexToRgb(d.color),
     isPlayer: !!d.player,
     aggression: d.aggression ?? 0.5,
+    greed: d.player ? 0 : rand(0, 1),
     alive: true,
     res: { ...CFG.START_RES },
     baseId: 0,
     cooldowns: {},
-    ai: {
-      difficulty: 'medium',
-      waveSize: CFG.AI_DIFFICULTIES.medium.waveSize,
-      nextThink: Math.random() * CFG.AI_DIFFICULTIES.medium.thinkInterval,
-      attacking: false,
-    },
+    ai: d.player ? null : (() => {
+      const strategy = strategies[botIndex++];
+      return { strategy, waveSize: AI_STRATEGIES[strategy].waveSize, nextThink: Math.random() * 2, attacking: false };
+    })(),
   }));
   const n = G.nations.length;
   G.rel = [...Array(n)].map(() => Array(n).fill(0));
@@ -234,7 +239,7 @@ function makeRock(x, y) {
 }
 
 function makePig(x, y) {
-  const p = { id: NEXT_ID++, kind: 'pig', x, y, tx: x, ty: y, wait: rand(0, 3), claimedBy: 0, carriedBy: 0, face: 1 };
+  const p = { id: NEXT_ID++, kind: 'pig', x, y, hp: CFG.PIG.hp, tx: x, ty: y, wait: rand(0, 3), claimedBy: 0, carriedBy: 0, face: 1 };
   G.pigs.push(p); G.byId.set(p.id, p);
   return p;
 }

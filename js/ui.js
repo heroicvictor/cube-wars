@@ -182,6 +182,10 @@ const UI = {
     const units = this.ownUnits();
     if (!units.length) return;
     const ent = this.entityAt(x, y);
+    if (ent && (ent.kind === 'tree' || ent.kind === 'rock' || ent.kind === 'pig') && ownerAt(ent.x, ent.y) !== PLAYER) {
+      this.log(`You can only ${ent.kind === 'tree' ? 'chop' : ent.kind === 'rock' ? 'mine' : 'hunt'} in your own territory.`, 'warn');
+      return;
+    }
     if (ent && ent.owner !== undefined && ent.owner !== PLAYER && (ent.kind === 'unit' || ent.kind === 'building')) {
       if (!atWar(PLAYER, ent.owner)) {
         this.log(`You are not at war with ${G.nations[ent.owner].name}. Declare war in the Diplomacy panel first.`, 'warn');
@@ -423,8 +427,9 @@ const UI = {
     el.innerHTML = G.nations.filter(n => !n.isPlayer).map(n => `
       <div class="nation" data-id="${n.id}">
         <div class="nhead"><span class="dot" style="background:${n.color}"></span><b>${n.name}</b><span class="status"></span></div>
+        <div class="nstats">Strategy: ${AI_STRATEGIES[n.ai.strategy].name}</div>
         <div class="relrow"><div class="relbar"><div class="fill"></div><div class="mid"></div></div><span class="reltext"></span></div>
-        <div class="nstats"></div>
+        <div class="nstats unitstats"></div>
         <div class="nbtns">
           <button data-act="war"></button>
           <button data-act="diplomat" title="Send a diplomat to raise friendliness">🎩 Diplomat</button>
@@ -452,7 +457,7 @@ const UI = {
       card.querySelector('.reltext').textContent = `${r} ${mood}`;
       const sw = n.alive ? unitsOf(id, 'sword').length : 0, bl = n.alive ? unitsOf(id, 'block').length : 0;
       const talking = G.units.filter(u => u.owner === PLAYER && u.task.type === 'talk' && u.task.nation === id).length;
-      card.querySelector('.nstats').textContent = n.alive
+      card.querySelector('.unitstats').textContent = n.alive
         ? `⚔ ${sw} swords · ■ ${bl} blocks${talking ? ` · 🎩 ${talking} talking` : ''}`
         : '';
       const war = card.querySelector('[data-act="war"]');
@@ -500,7 +505,7 @@ const UI = {
       case 'mine': return t.phase === 'goto' ? 'Walking to the quarry' : `Mining (${secs(t.timer)})`;
       case 'fish': return t.phase === 'goto' ? 'Walking to the fishing hut' : `Fishing (${secs(t.timer)})`;
       case 'build': return 'Building';
-      case 'hunt': return { search: 'Hunting: searching for pigs', chase: 'Hunting: chasing a pig', return: 'Bringing a pig home' }[t.phase];
+      case 'hunt': return { search: 'Hunting: searching for pigs', chase: 'Hunting: chasing a pig', kill: 'Hunting: attacking a pig', return: 'Bringing a pig home' }[t.phase];
       case 'talk': return `${t.phase === 'goto' ? 'Travelling to' : 'Talking with'} ${G.nations[t.nation].name}`;
       case 'convert': {
         const b = G.byId.get(t.bId);
@@ -591,7 +596,7 @@ const UI = {
       }
     }
     if (types.has('sword')) {
-      out.push(this.btn('hunt', '🐖 Hunt', 'h', { title: 'Wander away from the base, find a pig and bring it back (10 meat)' }));
+      out.push(this.btn('hunt', '🐖 Hunt', 'h', { title: `Wander away from the base, find a pig and bring it back (${CFG.PIG_MEAT} meat)` }));
       out.push(this.btn('attackmove', '⚔ Attack-move', 'a', { title: 'Move and fight anything hostile on the way' }));
       out.push(this.btn('guard', '🛡 Guard base', 'g'));
     }
@@ -718,7 +723,7 @@ const UI = {
         <li>Build a <b>Trading Post</b>. It makes a <b>diplomat</b> by giving up one block of your choice and converting another.</li>
         <li>Send diplomats to a nation: they talk and raise <b>friendliness</b>.</li>
         <li>Friendliness ${CFG.FRIENDLY_MIN}+: <b>trade</b> (e.g. 5 wood ↔ 4 money). ${CFG.ALLIANCE_MIN}+: propose an <b>alliance</b>.</li>
-        <li>Aggressive nations grow hostile over time and will declare war. Bot-vs-bot wars are auto-resolved.</li>
+        <li>Bots follow conquest, balanced, or diplomacy strategies. Diplomatic bots send diplomats and seek alliances; conquest bots build larger armies and are more eager for war. Bot-vs-bot wars are auto-resolved.</li>
       </ul>
       </div>
       <div>
@@ -740,37 +745,10 @@ const UI = {
       </div>`;
   },
 
-  aiDifficultyHtml() {
-    const options = Object.keys(CFG.AI_DIFFICULTIES).map(level =>
-      `<option value="${level}" ${level === 'medium' ? 'selected' : ''}>${level[0].toUpperCase() + level.slice(1)}</option>`
-    ).join('');
-    const rivals = G.nations.filter(n => !n.isPlayer).map(n => `
-      <label class="ai-difficulty-row">
-        <span style="color:${n.color}">${n.name}</span>
-        <select data-ai-difficulty="${n.id}" aria-label="${n.name} difficulty">${options}</select>
-      </label>`).join('');
-    return `<h3>Computer difficulty</h3>
-      <p class="small">Choose a level for each rival. Higher levels build larger armies and attack more effectively.</p>
-      <div class="ai-difficulty-list">${rivals}</div>`;
-  },
-
   showHelp(first) {
-    this.openModal(this.helpHtml() + (first ? this.aiDifficultyHtml() : '')
-      + `<div class="center"><button id="startBtn" class="big">${first ? '▶ Start game' : 'Close'}</button></div>`, !first);
+    this.openModal(this.helpHtml() + `<div class="center"><button id="startBtn" class="big">${first ? '▶ Start game' : 'Close'}</button></div>`, !first);
     document.getElementById('startBtn').addEventListener('click', () => {
-      if (first) {
-        for (const n of G.nations) {
-          if (n.isPlayer) continue;
-          const select = document.querySelector(`[data-ai-difficulty="${n.id}"]`);
-          n.ai.difficulty = select.value;
-          const difficulty = CFG.AI_DIFFICULTIES[n.ai.difficulty];
-          n.ai.waveSize = difficulty.waveSize;
-          n.ai.nextThink = Math.random() * difficulty.thinkInterval;
-        }
-        G.started = true;
-        document.getElementById('modal').classList.remove('show');
-        Game.start();
-      }
+      if (first) { G.started = true; document.getElementById('modal').classList.remove('show'); Game.start(); }
       else this.closeModal();
     });
   },

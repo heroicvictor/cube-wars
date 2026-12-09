@@ -164,7 +164,8 @@ const Diplo = {
       if (!a.alive || a.isPlayer) continue;
       // attitude toward the player
       const st = G.status[a.id][PLAYER];
-      let drift = (0.45 - a.aggression) * 0.8 + rand(-1, 1);
+      const warBias = AI_STRATEGIES[a.ai.strategy].warBias;
+      let drift = (0.45 - a.aggression) * 0.8 - warBias + rand(-1, 1);
       if (st === 'ally') drift = Math.max(drift, 0.2);
       if (st === 'war') drift = -0.3;
       // a much stronger player is intimidating, a much weaker one is tempting
@@ -174,8 +175,8 @@ const Diplo = {
       addRel(a.id, PLAYER, drift);
       const r = G.rel[a.id][PLAYER];
       // bots don't gang up on the player all at once: at least WAR_GAP seconds between declarations
-      if (st === 'peace' && r < -40 && G.time > CFG.PEACE_GRACE && G.time - (G.lastWarOnPlayer ?? -1e9) > CFG.WAR_GAP
-          && unitsOf(a.id, 'sword').length >= 3 && Math.random() < 0.12 + a.aggression * 0.1) {
+      if (st === 'peace' && r < -40 + warBias * 40 && G.time > CFG.PEACE_GRACE && G.time - (G.lastWarOnPlayer ?? -1e9) > CFG.WAR_GAP
+          && unitsOf(a.id, 'sword').length >= 3 && Math.random() < clamp(0.08 + a.aggression * 0.08 + a.greed * 0.12 + warBias * 0.3, 0.01, 1)) {
         G.lastWarOnPlayer = G.time;
         this.declareWar(a.id, PLAYER);
       } else if (st === 'ally' && r < 20) {
@@ -193,13 +194,21 @@ const Diplo = {
         const s = G.status[a.id][b.id];
         addRel(a.id, b.id, rand(-3, 3) - (a.aggression + b.aggression - 1) * 0.8);
         const rr = G.rel[a.id][b.id];
-        if (s === 'peace' && rr < -55 && G.time > CFG.PEACE_GRACE * 0.6 && Math.random() < 0.15) {
-          const [att, def] = a.aggression > b.aggression ? [a.id, b.id] : [b.id, a.id];
+        const urgeA = a.greed + AI_STRATEGIES[a.ai.strategy].warBias;
+        const urgeB = b.greed + AI_STRATEGIES[b.ai.strategy].warBias;
+        const greedier = urgeA === urgeB ? (a.aggression > b.aggression ? a : b) : (urgeA > urgeB ? a : b);
+        const greed = clamp(Math.max(urgeA, urgeB), 0, 1);
+        const diplomaticAlliance = (a.ai.strategy === 'diplomacy' && buildingsOf(a.id, 'trading_post', true).length)
+          || (b.ai.strategy === 'diplomacy' && buildingsOf(b.id, 'trading_post', true).length);
+        if (s === 'peace' && rr < -55 + greed * 15 && G.time > CFG.PEACE_GRACE * 0.6
+            && Math.random() < 0.05 + greed * 0.2) {
+          const att = greedier.id, def = att === a.id ? b.id : a.id;
           this.declareWar(att, def);
         } else if (s === 'war' && (rr > -20 || Math.random() < 0.03) && !this.jointWar(a.id, b.id)) {
           this.makePeace(a.id, b.id);
           UI.log(`${a.name} and ${b.name} signed a peace treaty.`, 'info');
-        } else if (s === 'peace' && rr > 75 && Math.random() < 0.1) {
+        } else if (s === 'peace' && ((diplomaticAlliance && rr >= CFG.ALLIANCE_MIN && Math.random() < 0.25)
+            || (rr > 75 && Math.random() < 0.1))) {
           setStatus(a.id, b.id, 'ally');
           UI.log(`${a.name} and ${b.name} formed an alliance.`, 'info');
         } else if (s === 'ally' && rr < 30) {

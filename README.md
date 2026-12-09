@@ -14,8 +14,10 @@ python3 -m http.server 8000   # then open http://localhost:8000
 
 - **Chop** (right-click a tree): 10 s, then the block walks back to the base with **5 wood**.
 - **Mine** (right-click a rock): 15 s for **5 stone**, no return trip, 10% chance of finding **10 money**.
+- **Territories**: chopping, mining, and hunting are limited to resources in land you own. Bots have randomly varied greed, which affects how readily they raise armies and start wars to claim territory.
+- **Bot strategies**: each game assigns bots conquest, balanced, or diplomacy strategies, shown in the Diplomacy panel. All bots can build trading posts; conquest bots favor armies and war, balanced bots grow their economy and army, and diplomacy bots send diplomats and seek alliances. You still decide whether to ally with a bot.
 - **Fish**: build a **Fishing Hut** next to a pond. Each hut lets 2 blocks fish.
-- **Barracks**: turns up to 5 blocks into **sword blocks**. Sword blocks fight and **hunt**: they wander away from the base, find a pig and bring it home for **10 meat**.
+- **Barracks**: turns up to 5 blocks into **sword blocks**. Sword blocks fight and **hunt**: they wander away from the base, find a pig and bring it home for **5 meat**.
 - **Base**: trains new blocks for 15 food (fish or meat). It also shoots arrows at nearby enemies.
 - **Trading Post**: gives up one block of your choice and turns another into a **diplomat**. Send diplomats to raise friendliness with a nation.
   - Friendliness 20+: trade resources for money (5 wood ↔ 4 money).
@@ -29,7 +31,6 @@ Press ❓ in the game for the full controls. The basics:
 - `A` + click: attack-move.
 - `E`: select all swords.
 - `Space`: pause.
-- Before starting, choose each computer's difficulty: Easy, Medium, Hard, or Nasty.
 
 ## Files
 

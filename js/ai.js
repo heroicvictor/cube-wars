@@ -6,14 +6,13 @@ const AI = {
       if (n.isPlayer || !n.alive) continue;
       n.ai.nextThink -= dt;
       if (n.ai.nextThink <= 0) {
-        n.ai.nextThink = CFG.AI_DIFFICULTIES[n.ai.difficulty].thinkInterval;
+        n.ai.nextThink = 1.5;
         this.think(n);
       }
     }
   },
 
   think(n) {
-    const difficulty = CFG.AI_DIFFICULTIES[n.ai.difficulty];
     const base = baseOf(n.id);
     if (!base) return;
     const mine = G.units.filter(u => u.owner === n.id);
@@ -21,17 +20,20 @@ const AI = {
     const swords = mine.filter(u => u.type === 'sword');
     const huts = buildingsOf(n.id, 'fishing_hut');
     const barracks = buildingsOf(n.id, 'barracks');
+    const posts = buildingsOf(n.id, 'trading_post');
+    const strategy = AI_STRATEGIES[n.ai.strategy];
 
     // grow population
-    if (!base.queue.length && blocks.length < difficulty.maxBlocks) trainBlock(n.id);
+    if (!base.queue.length && blocks.length < strategy.workers) trainBlock(n.id);
 
     // construction
     const building = G.buildings.some(b => b.owner === n.id && !b.built);
     if (!building && blocks.length >= 3) {
       let want = null;
       if (huts.length < 1) want = 'fishing_hut';
+      else if (posts.length < 1 && blocks.length >= 5) want = 'trading_post';
       else if (barracks.length < 1 && blocks.length >= 5) want = 'barracks';
-      else if (huts.length < 2 && blocks.length >= 8) want = 'fishing_hut';
+      else if (huts.length < strategy.huts && blocks.length >= huts.length * 4 + 4) want = 'fishing_hut';
       else if (barracks.length < 2 && barracks.every(b => barracksSlots(b) <= 0)) want = 'barracks';
       else if (barracks.length < 3 && barracks.every(b => barracksSlots(b) <= 0) && G.time > 600) want = 'barracks';
       if (want && canAfford(n, CFG.BUILDINGS[want].cost)) this.build(n, want, base);
@@ -45,9 +47,7 @@ const AI = {
 
     // army
     const atWarWithPlayer = G.status[n.id][PLAYER] === 'war';
-    const swordShare = atWarWithPlayer
-      ? difficulty.warSwordShare
-      : difficulty.peaceSwordShare + n.aggression * difficulty.aggressionSwordBonus;
+    const swordShare = atWarWithPlayer ? strategy.warSwordShare : strategy.swordShare + n.greed * 0.05;
     const pending = barracks.reduce((s, b) => s + b.pending, 0);
     if (blocks.length >= 5 && swords.length + pending < mine.length * swordShare) {
       const b = barracks.find(b => b.built && barracksSlots(b) > 0);
@@ -69,10 +69,36 @@ const AI = {
       if (u) cmdFish(u, hut);
     }
 
-    this.military(n, base, swords, difficulty);
+    if (n.ai.strategy === 'diplomacy') this.diplomacy(n, blocks, posts);
+    this.military(n, base, swords);
   },
 
-  military(n, base, swords, difficulty) {
+  diplomacy(n, blocks, posts) {
+    const post = posts.find(b => b.built);
+    if (!post) return;
+    const diplomats = unitsOf(n.id, 'diplomat');
+    const pending = blocks.some(u => u.task.type === 'convert' && (u.task.into === 'diplomat' || u.task.into === 'sacrifice'));
+    if (!diplomats.length && !pending && blocks.length >= 7) {
+      const sacrifice = pickBlock(n.id, post);
+      const recruit = pickBlock(n.id, post, sacrifice ? [sacrifice] : []);
+      if (sacrifice && recruit) {
+        cmdConvert(sacrifice, post, 'sacrifice');
+        cmdConvert(recruit, post, 'diplomat');
+      }
+    }
+
+    for (const diplomat of diplomats) {
+      const targets = G.nations.filter(other => other.alive && other.id !== n.id
+        && G.status[n.id][other.id] === 'peace'
+        && (other.id !== PLAYER || G.rel[n.id][other.id] < CFG.ALLIANCE_MIN));
+      targets.sort((a, b) => G.rel[n.id][b.id] - G.rel[n.id][a.id]);
+      const target = targets[0];
+      if (target && (diplomat.task.type !== 'talk' || diplomat.task.nation !== target.id)) cmdTalk(diplomat, target.id);
+      else if (!target && diplomat.task.type === 'talk') setTask(diplomat, { type: 'idle' });
+    }
+  },
+
+  military(n, base, swords) {
     const atWar = G.status[n.id][PLAYER] === 'war';
     // defend: any player troops near home?
     let intruder = null;
@@ -93,7 +119,7 @@ const AI = {
       const army = available.slice(0, available.length - 1);
       const pts = formationPoints(army.length, enemyBase.x, enemyBase.y + enemyBase.h / 2 + 30, 26);
       army.forEach((u, i) => cmdAttackMove(u, pts[i].x, pts[i].y));
-      n.ai.waveSize = Math.min(difficulty.maxWaveSize, n.ai.waveSize + difficulty.waveGrowth);
+      n.ai.waveSize = Math.min(14, n.ai.waveSize + 2);
       UI.log(`⚠ ${n.name}'s army of ${army.length} sword blocks is marching on your base!`, 'bad');
       return;
     }

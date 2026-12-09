@@ -253,6 +253,11 @@ const R = {
     }
     // the pig sprite faces left
     this.drawSprite('pig', p.x, p.y, w, h, p.face > 0);
+    if (p.hitFlash) {
+      ctx.globalAlpha = p.hitFlash * 4; ctx.fillStyle = '#fff';
+      ctx.fillRect(p.x - w / 2, p.y - h / 2, w, h); ctx.globalAlpha = 1;
+    }
+    if (p.hp < p.maxHp) this.bar(p.x, p.y - h / 2 - 8, w * 0.8, p.hp / p.maxHp, '#e53935');
   },
 
   drawBuilding(b) {

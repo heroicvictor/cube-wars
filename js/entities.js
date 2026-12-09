@@ -100,12 +100,10 @@ function fishSpot(hut, slot) {
 }
 
 function findTree(u, near) {
-  const home = territoryAt(near.x, near.y);
   let best = null, bs = Infinity;
   for (const t of G.trees) {
-    if (claimedByOther(t, u)) continue;
-    let s = dist(near, t);
-    if (G.territories[territoryAt(t.x, t.y)].owner !== u.owner && territoryAt(t.x, t.y) !== home) s += 700;
+    if (claimedByOther(t, u) || ownerAt(t.x, t.y) !== u.owner) continue;
+    const s = dist(near, t);
     if (s < bs) { bs = s; best = t; }
   }
   return best;
@@ -114,8 +112,8 @@ function findTree(u, near) {
 function findRock(near, owner) {
   let best = null, bs = Infinity;
   for (const r of G.rocks) {
+    if (ownerAt(r.x, r.y) !== owner) continue;
     let s = dist(near, r);
-    if (ownerAt(r.x, r.y) !== owner) s += 700;
     if (s < bs) { bs = s; best = r; }
   }
   return best;
@@ -124,7 +122,7 @@ function findRock(near, owner) {
 function cmdChop(u, tree) {
   if (u.type !== 'block') return false;
   tree = tree || findTree(u, u);
-  if (!tree) return false;
+  if (!tree || ownerAt(tree.x, tree.y) !== u.owner) return false;
   setTask(u, { type: 'chop', treeId: tree.id, phase: 'goto', timer: 0 });
   tree.claimedBy = u.id;
   return true;
@@ -133,7 +131,7 @@ function cmdChop(u, tree) {
 function cmdMine(u, rock) {
   if (u.type !== 'block') return false;
   rock = rock || findRock(u, u.owner);
-  if (!rock) return false;
+  if (!rock || ownerAt(rock.x, rock.y) !== u.owner) return false;
   setTask(u, { type: 'mine', rockId: rock.id, phase: 'goto', timer: 0 });
   return true;
 }
@@ -157,6 +155,7 @@ function cmdBuild(u, b) {
 
 function cmdHunt(u, pig) {
   if (u.type !== 'sword') return false;
+  if (pig && ownerAt(pig.x, pig.y) !== u.owner) return false;
   setTask(u, { type: 'hunt', phase: 'search', pigId: 0, wx: null, wy: null });
   if (pig && !pig.carriedBy && !claimedByOther(pig, u)) {
     u.task.pigId = pig.id; u.task.phase = 'chase'; pig.claimedBy = u.id;
@@ -183,8 +182,12 @@ function cmdConvert(u, b, into) {
 
 // formation: spread a group of units around a point
 function formationPoints(n, x, y, spacing = 26) {
+  if (!n) return [];
   const cols = Math.ceil(Math.sqrt(n));
   const rows = Math.ceil(n / cols);
+  const halfWidth = (cols - 1) * spacing / 2, halfHeight = (rows - 1) * spacing / 2;
+  x = clamp(x, 10 + halfWidth, CFG.WORLD_W - 10 - halfWidth);
+  y = clamp(y, 10 + halfHeight, CFG.WORLD_H - 10 - halfHeight);
   const pts = [];
   for (let i = 0; i < n; i++) {
     const c = i % cols, r = Math.floor(i / cols);
@@ -195,10 +198,15 @@ function formationPoints(n, x, y, spacing = 26) {
 
 // ---------- movement ----------
 function moveTo(u, tx, ty, dt, stop = 4) {
+  tx = clamp(tx, 10, CFG.WORLD_W - 10);
+  ty = clamp(ty, 10, CFG.WORLD_H - 10);
   const dx = tx - u.x, dy = ty - u.y;
   const d = Math.hypot(dx, dy);
   if (d <= stop) { u.moving = false; return true; }
-  const sp = (u.kind === 'pig' ? CFG.PIG.speed : CFG.UNITS[u.type].speed) * dt;
+  const speed = u.kind === 'pig'
+    ? (u.runTimer > 0 ? CFG.PIG.runSpeed : CFG.PIG.speed)
+    : CFG.UNITS[u.type].speed;
+  const sp = speed * dt;
   const step = Math.min(sp, d - stop + 0.01);
   u.x += dx / d * step;
   u.y += dy / d * step;
@@ -251,8 +259,13 @@ function damage(target, amount, attacker) {
   target.hp -= amount;
   target.hitFlash = 0.15;
   if (target.kind === 'unit') target.lastHitBy = attacker.owner;
+  if (target.kind === 'pig') {
+    target.runTimer = CFG.PIG.runDuration;
+    target.wait = 0;
+  }
   if (target.hp <= 0) {
     if (target.kind === 'unit') killUnit(target);
+    else if (target.kind === 'pig') removeFrom(G.pigs, target);
     else destroyBuilding(target, attacker.owner);
   }
 }
@@ -373,6 +386,7 @@ function updateChop(u, t, dt) {
   if (!base) { u.task = { type: 'idle' }; return; }
   if (t.phase === 'goto' || t.phase === 'work') {
     let tree = G.byId.get(t.treeId);
+    if (tree && ownerAt(tree.x, tree.y) !== u.owner) { setTask(u, { type: 'idle' }); return; }
     if (!tree || claimedByOther(tree, u)) {
       tree = findTree(u, u);
       if (!tree) { setTask(u, { type: 'idle' }); return; }
@@ -409,7 +423,7 @@ function updateChop(u, t, dt) {
 
 function updateMine(u, t, dt) {
   const rock = G.byId.get(t.rockId);
-  if (!rock) { u.task = { type: 'idle' }; return; }
+  if (!rock || ownerAt(rock.x, rock.y) !== u.owner) { setTask(u, { type: 'idle' }); return; }
   if (t.phase === 'goto') {
     if (moveToEnt(u, rock, dt, 4)) { t.phase = 'work'; t.timer = CFG.MINE_TIME; }
   } else {
@@ -466,11 +480,12 @@ function updateBuild(u, t, dt) {
 function updateHunt(u, t, dt) {
   const base = homeBase(u);
   if (!base) { u.task = { type: 'idle' }; return; }
+  if (t.phase !== 'return' && ownerAt(u.x, u.y) !== u.owner) { setTask(u, { type: 'idle' }); return; }
   if (t.phase === 'search') {
     // look for a pig
     let best = null, bd = 190;
     for (const p of G.pigs) {
-      if (p.carriedBy || claimedByOther(p, u)) continue;
+      if (ownerAt(p.x, p.y) !== u.owner || p.carriedBy || claimedByOther(p, u)) continue;
       const d = dist(u, p);
       if (d < bd) { bd = d; best = p; }
     }
@@ -480,24 +495,45 @@ function updateHunt(u, t, dt) {
       // wander further away from the base
       let a = away > 30 ? Math.atan2(u.y - base.y, u.x - base.x) + rand(-0.9, 0.9) : rand(0, Math.PI * 2);
       if (away > 1500) a += Math.PI;
-      t.wx = clamp(u.x + Math.cos(a) * 220, 30, CFG.WORLD_W - 30);
-      t.wy = clamp(u.y + Math.sin(a) * 220, 30, CFG.WORLD_H - 30);
-      if (inPond(t.wx, t.wy, 15)) { t.wx = null; }
+      const territory = territoryAt(u.x, u.y);
+      t.wx = null;
+      for (const distance of [220, 110]) {
+        for (let i = 0; i < 12; i++) {
+          const x = u.x + Math.cos(a + i * Math.PI / 6) * distance;
+          const y = u.y + Math.sin(a + i * Math.PI / 6) * distance;
+          if (x >= 30 && x <= CFG.WORLD_W - 30 && y >= 30 && y <= CFG.WORLD_H - 30
+              && territoryAt(x, y) === territory && ownerAt(x, y) === u.owner && !inPond(x, y, 15)) {
+            t.wx = x; t.wy = y; break;
+          }
+        }
+        if (t.wx !== null) break;
+      }
+      if (t.wx === null) { t.wx = u.x; t.wy = u.y; }
     }
-  } else if (t.phase === 'chase') {
+  } else if (t.phase === 'chase' || t.phase === 'kill') {
     const pig = G.byId.get(t.pigId);
-    if (!pig || (pig.carriedBy && pig.carriedBy !== u.id)) { t.phase = 'search'; t.pigId = 0; t.wx = null; return; }
-    if (moveToEnt(u, pig, dt, 4)) {
-      pig.carriedBy = u.id;
-      t.phase = 'return';
+    if (!pig || ownerAt(pig.x, pig.y) !== u.owner || (pig.carriedBy && pig.carriedBy !== u.id)) {
+      if (pig && pig.claimedBy === u.id) pig.claimedBy = 0;
+      t.phase = 'search'; t.pigId = 0; t.wx = null; return;
+    }
+    const d = CFG.UNITS[u.type];
+    if (moveToEnt(u, pig, dt, d.range)) {
+      t.phase = 'kill';
+      u.face = pig.x > u.x ? 1 : -1;
+      if (u.cd <= 0) {
+        u.cd = d.cd;
+        u.swing = 0.2;
+        damage(pig, d.dmg, u);
+        if (pig.hp <= 0) {
+          t.pigId = 0;
+          t.phase = 'return';
+        }
+      }
     }
   } else if (t.phase === 'return') {
-    const pig = G.byId.get(t.pigId);
-    if (!pig) { t.phase = 'search'; t.wx = null; return; }
     if (moveToEnt(u, base, dt, 4)) {
       G.nations[u.owner].res.meat += CFG.PIG_MEAT;
       if (u.owner === PLAYER) floatText(u.x, u.y - 20, `+${CFG.PIG_MEAT} 🥩`, '#ff9e9e');
-      removeFrom(G.pigs, pig);
       t.pigId = 0; t.phase = 'search'; t.wx = null;
     }
   }
@@ -644,6 +680,8 @@ function placeBuilding(type, owner, x, y, builders) {
 
 // ---------- world things ----------
 function updatePig(p, dt) {
+  if (p.hitFlash) p.hitFlash = Math.max(0, p.hitFlash - dt);
+  if (p.runTimer) p.runTimer = Math.max(0, p.runTimer - dt);
   if (p.carriedBy) {
     const u = G.byId.get(p.carriedBy);
     if (!u) { p.carriedBy = 0; p.claimedBy = 0; return; }
